@@ -13,21 +13,31 @@ class ApplicationController extends Controller
     // USER MELAMAR PEKERJAAN
     public function store(Request $request, $jobId)
     {
+        // Debug dulu
+        // dd('MASUK CONTROL', $request->all(), auth()->user()->role);
+
         $request->validate([
-            'cv' => 'required|mimes:pdf|max:2048',
+            'cv' => 'required|file|mimes:pdf,doc,docx|max:4096', // tambah support Word juga
         ]);
 
-        $cvPath = $request->file('cv')->store('cvs', 'public');
+        // Simpan File
+        $path = $request->file('cv')->storeAs(
+            'cvs/' . auth()->id(),
+            time() . '_' . $request->file('cv')->getClientOriginalName(),
+            'public'
+        );
 
+        // Simpan ke DB
         Application::create([
             'user_id' => auth()->id(),
             'job_id'  => $jobId,
-            'cv'      => $cvPath,
+            'cv'      => $path,
             'status'  => 'Pending',
         ]);
 
         return back()->with('success', 'Lamaran berhasil dikirim!');
     }
+
 
     // ADMIN MELIHAT PELAMAR PEKERJAAN
     public function index($jobId = null)
@@ -76,5 +86,23 @@ class ApplicationController extends Controller
         $jobId = $request->query('job');
 
         return Excel::download(new ApplicationsExport($jobId), 'applications.xlsx');
+    }
+
+    // ADMIN: UPDATE STATUS VIA NAMED ROUTE admin.applications.updateStatus
+    public function updateStatus(Request $request, Application $application)
+    {
+        $request->validate([
+            'status' => 'required|string',
+        ]);
+
+        $status = trim($request->input('status'));
+        $allowed = ['Pending', 'Accepted', 'Rejected'];
+        if (!in_array($status, $allowed, true)) {
+            return back()->withErrors(['status' => 'Status tidak valid.'])->withInput();
+        }
+
+        $application->update(['status' => $status]);
+
+        return back()->with('success', 'Status pelamar diperbarui.');
     }
 }
